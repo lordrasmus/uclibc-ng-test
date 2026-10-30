@@ -179,6 +179,11 @@ if uclibc and not is_set("UCLIBC_HAS_XLOCALE"):
 if uclibc and not is_set("UCLIBC_HAS_FLOATS"):
     disable("locale/tst-strfmon1", "locale-mbwc/tst_strfmon")
 
+# getifaddrs() is built only with UCLIBC_SUPPORT_AI_ADDRCONFIG
+# (libc/inet/ifaddrs.c), without it tst-ifaddrs does not link.
+if uclibc and not is_set("UCLIBC_SUPPORT_AI_ADDRCONFIG"):
+    disable("inet/tst-ifaddrs")
+
 # tst-fmon is a driver: it takes locale, format, value and the expected
 # string as arguments.  glibc feeds it from tst-fmon.data through
 # tst-fmon.sh; neither is here, and run without arguments it crashes.

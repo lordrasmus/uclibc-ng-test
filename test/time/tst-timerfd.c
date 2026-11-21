@@ -16,6 +16,7 @@
 #include <stdint.h>
 #include <inttypes.h>
 #include <time.h>
+#include <sys/syscall.h>
 #include <sys/timerfd.h>
 #include <sys/fcntl.h>
 #include <poll.h>
@@ -23,6 +24,11 @@
 static int
 do_test(void)
 {
+#if defined __UCLIBC__ && !defined __NR_timerfd_create
+	/* uClibc-ng only provides timerfd_*() if the kernel has the syscalls. */
+	puts("SKIP: no timerfd syscalls");
+	return 23;
+#else
 	int fd, ret, result = 0;
 	struct itimerspec s;
 	struct pollfd pfd;
@@ -76,6 +82,7 @@ do_test(void)
 	}
 
 	return result;
+#endif
 }
 
 /* The poll() above may wait 3s, and on noMMU the skeleton re-execs the test

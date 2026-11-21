@@ -19,6 +19,15 @@
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
+#include <sys/syscall.h>
+
+/* uClibc-ng only provides preadv()/pwritev() if the kernel has the
+   syscalls (Linux 2.6.30+).  */
+#if defined __UCLIBC__ && (!defined __NR_preadv || !defined __NR_pwritev)
+# define HAVE_PREADV 0
+#else
+# define HAVE_PREADV 1
+#endif
 
 #if defined __UCLIBC__
 /* uClibc declares these with a 64-bit offset even on a 32-bit ABI. */
@@ -60,6 +69,7 @@ do_prepare (void)
     }
 }
 
+#if HAVE_PREADV
 #define FAIL(str) \
   do { printf ("error: %s (line %d)\n", str, __LINE__); return 1; } while (0)
 
@@ -116,10 +126,15 @@ do_test_with_offset (IO_OFFSET offset)
 
   return 0;
 }
+#endif
 
 static int
 do_test (void)
 {
+#if !HAVE_PREADV
+  printf ("SKIP: preadv/pwritev syscalls not available\n");
+  return 23;
+#else
   struct iovec iov;
   unsigned char low[96], got[96];
   static const long long offsets[] = { 0x80000011LL, 0x100000025LL };
@@ -142,4 +157,5 @@ do_test (void)
   if (lseek (temp_fd, 0, SEEK_CUR) != 19)
     FAIL ("sentinel read changed the file position");
   return 0;
+#endif
 }

@@ -106,8 +106,10 @@ struct tls_report
 
 static struct tls_report tls_rep[NTHREADS + 1];
 
-/* Lets the threads go on to the TLS round once the module is there.  */
-static int go_pipe[2];
+/* Lets the threads go on to the TLS round once the module is there,
+   and the main thread know that all have made their first report: both
+   kinds of report share report_pipe and must not interleave.  */
+static int go_pipe[2], ready_pipe[2];
 static int *(*db_ie_addr) (void);
 static size_t db_mod_id;
 
@@ -215,6 +217,8 @@ static void *thread_main (void *arg)
   char c;
 
   record ((int) (intptr_t) arg);
+  if (write (ready_pipe[1], "r", 1) != 1)
+    _exit (8);
   if (read (go_pipe[0], &c, 1) != 1)
     _exit (4);
   record_tls ((int) (intptr_t) arg);
@@ -242,6 +246,13 @@ static void child (void)
     if (pthread_create (&th, NULL, thread_main, (void *) (intptr_t) i) != 0)
       _exit (2);
   record (0);
+  for (i = 1; i <= NTHREADS; i++)
+    {
+      char c;
+
+      if (read (ready_pipe[0], &c, 1) != 1)
+	_exit (9);
+    }
 
   mod = dlopen ("./tst-thread-db-mod.so", RTLD_NOW);
   if (mod == NULL)
@@ -457,7 +468,8 @@ int main (void)
       return 1;
     }
 
-  if (pipe (report_pipe) != 0 || pipe (go_pipe) != 0)
+  if (pipe (report_pipe) != 0 || pipe (go_pipe) != 0
+      || pipe (ready_pipe) != 0)
     {
       perror ("pipe");
       return 1;
@@ -473,9 +485,13 @@ int main (void)
       if (read (report_pipe[0], &r, sizeof r) != sizeof r
 	  || r.i < 0 || r.i > NTHREADS)
 	{
-	  puts ("child did not report all threads");
+	  int st = 0;
+
 	  kill (pid, SIGKILL);
-	  waitpid (pid, NULL, 0);
+	  waitpid (pid, &st, 0);
+	  printf ("child did not report all threads (%s %d)\n",
+		  WIFSIGNALED (st) ? "signal" : "exit",
+		  WIFSIGNALED (st) ? WTERMSIG (st) : WEXITSTATUS (st));
 	  return 1;
 	}
       rep->t[r.i] = r;

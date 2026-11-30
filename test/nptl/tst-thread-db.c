@@ -12,7 +12,13 @@
    the thread pointer as a constant offset (CONST_THREAD_AREA), gdb fetches
    the thread pointer with a port-specific ptrace request; the test takes
    the value the thread reported instead, since what is under test is the
-   offset, not gdb.  */
+   offset, not gdb.
+
+   Then the child dlopens a module whose TLS has to go into the static
+   block, and every thread reports where its copy is, reached through
+   initial-exec only: the threads started before the dlopen have a DTV
+   that does not know the module, the main thread one whose slot stays
+   unallocated.  td_thr_tlsbase has to find the copy all the same.  */
 
 #ifndef _GNU_SOURCE
 # define _GNU_SOURCE
@@ -90,6 +96,20 @@ struct report
 };
 
 static struct report report, *rep = &report;
+
+struct tls_report
+{
+  int i;
+  void *addr;
+  size_t modid;
+};
+
+static struct tls_report tls_rep[NTHREADS + 1];
+
+/* Lets the threads go on to the TLS round once the module is there.  */
+static int go_pipe[2];
+static int *(*db_ie_addr) (void);
+static size_t db_mod_id;
 
 /* The threads report through a pipe: no atomics needed (arc700 has none
    in libgcc), and a short write to a pipe is atomic.  */
@@ -179,23 +199,61 @@ static void record (int i)
     _exit (3);
 }
 
+static void record_tls (int i)
+{
+  struct tls_report r;
+
+  r.i = i;
+  r.addr = db_ie_addr ();
+  r.modid = db_mod_id;
+  if (write (report_pipe[1], &r, sizeof r) != sizeof r)
+    _exit (3);
+}
+
 static void *thread_main (void *arg)
 {
+  char c;
+
   record ((int) (intptr_t) arg);
+  if (read (go_pipe[0], &c, 1) != 1)
+    _exit (4);
+  record_tls ((int) (intptr_t) arg);
   for (;;)
     pause ();
   return NULL;
 }
 
+static int find_mod (struct dl_phdr_info *info, size_t size, void *data)
+{
+  (void) size; (void) data;
+  if (info->dlpi_name != NULL
+      && strstr (info->dlpi_name, "tst-thread-db-mod.so") != NULL)
+    db_mod_id = info->dlpi_tls_modid;
+  return 0;
+}
+
 static void child (void)
 {
   pthread_t th;
+  void *mod;
   int i;
 
   for (i = 1; i <= NTHREADS; i++)
     if (pthread_create (&th, NULL, thread_main, (void *) (intptr_t) i) != 0)
       _exit (2);
   record (0);
+
+  mod = dlopen ("./tst-thread-db-mod.so", RTLD_NOW);
+  if (mod == NULL)
+    _exit (5);
+  db_ie_addr = (int *(*) (void)) dlsym (mod, "db_ie_addr");
+  dl_iterate_phdr (find_mod, NULL);
+  if (db_ie_addr == NULL || db_mod_id == 0)
+    _exit (6);
+  for (i = 1; i <= NTHREADS; i++)
+    if (write (go_pipe[1], "g", 1) != 1)
+      _exit (7);
+  record_tls (0);
   for (;;)
     pause ();
 }
@@ -373,6 +431,8 @@ int main (void)
   td_err_e (*p_td_ta_map_lwp2thr) (const td_thragent_t *, lwpid_t,
 				   td_thrhandle_t *);
   td_err_e (*p_td_thr_get_info) (const td_thrhandle_t *, td_thrinfo_t *);
+  td_err_e (*p_td_thr_tlsbase) (const td_thrhandle_t *, unsigned long int,
+				psaddr_t *);
   td_thragent_t *ta;
   void *db;
   char path[64];
@@ -389,13 +449,15 @@ int main (void)
   p_td_ta_new = dlsym (db, "td_ta_new");
   p_td_ta_map_lwp2thr = dlsym (db, "td_ta_map_lwp2thr");
   p_td_thr_get_info = dlsym (db, "td_thr_get_info");
-  if (!p_td_init || !p_td_ta_new || !p_td_ta_map_lwp2thr || !p_td_thr_get_info)
+  p_td_thr_tlsbase = dlsym (db, "td_thr_tlsbase");
+  if (!p_td_init || !p_td_ta_new || !p_td_ta_map_lwp2thr || !p_td_thr_get_info
+      || !p_td_thr_tlsbase)
     {
       puts ("libthread_db lacks td_* functions");
       return 1;
     }
 
-  if (pipe (report_pipe) != 0)
+  if (pipe (report_pipe) != 0 || pipe (go_pipe) != 0)
     {
       perror ("pipe");
       return 1;
@@ -417,6 +479,22 @@ int main (void)
 	  return 1;
 	}
       rep->t[r.i] = r;
+    }
+  for (i = 0; i <= NTHREADS; i++)
+    {
+      struct tls_report r;
+
+      if (read (report_pipe[0], &r, sizeof r) != sizeof r
+	  || r.i < 0 || r.i > NTHREADS)
+	{
+	  puts ("child did not report the TLS of all threads "
+		"(no tst-thread-db-mod.so?)");
+	  kill (pid, SIGKILL);
+	  while (waitpid (-1, NULL, __WALL) > 0)
+	    ;
+	  return 1;
+	}
+      tls_rep[r.i] = r;
     }
 
   for (i = 0; i <= NTHREADS; i++)
@@ -475,6 +553,16 @@ int main (void)
 	  {
 	    printf ("thread %d: td_thr_get_info: err %d, lid %d, want %d\n",
 		    i, err, (int) info.ti_lid, (int) rep->t[i].tid);
+	    bad = 1;
+	  }
+
+	psaddr_t base = 0;
+
+	err = p_td_thr_tlsbase (&th, tls_rep[i].modid, &base);
+	if (err != TD_OK || (void *) base != tls_rep[i].addr)
+	  {
+	    printf ("thread %d: td_thr_tlsbase: err %d, TLS at %p, "
+		    "want %p\n", i, err, (void *) base, tls_rep[i].addr);
 	    bad = 1;
 	  }
       }

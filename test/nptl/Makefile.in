@@ -115,6 +115,7 @@ CFLAGS_tst-tls4moda.so := -fPIC -DPIC -DSHARED -shared
 CFLAGS_tst-tls4modb.so := -fPIC -DPIC -DSHARED -shared
 
 CFLAGS_tst-fini1mod.so := -fPIC -DPIC -DSHARED -shared
+CFLAGS_tst-thread-db-mod.so := -fPIC -DPIC -DSHARED -shared
 LDFLAGS_tst-cond11 = -lrt
 LDFLAGS_tst-stack-from-elf = -Wl,-z,stack-size=0x60000
 LDFLAGS_tst-cond19 = -lrt
@@ -217,6 +218,7 @@ LDFLAGS_tst-dlsym1 := -ldl -rdynamic
 LDFLAGS_tst-tls3mod.so := -shared -static-libgcc -lpthread
 LDFLAGS_tst-tls4moda.so := -shared -static-libgcc
 LDFLAGS_tst-tls4modb.so := -shared -static-libgcc
+LDFLAGS_tst-thread-db-mod.so := -shared -static-libgcc
 LDFLAGS_tst-cleanupx4 := tst-cleanup4aux.o
 
 #
@@ -233,6 +235,7 @@ tst-cleanupx4 : tst-cleanup4aux.o
 tst-fini1: tst-fini1mod.so
 
 tst-atfork2: tst-atfork2mod.so
+tst-thread-db: tst-thread-db-mod.so
 
 OPTS_tst-cancel7 = -c ./tst-cancel7
 OPTS_tst-mqueue7 = -- ./tst-mqueue7

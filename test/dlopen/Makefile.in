@@ -4,7 +4,7 @@
 TESTS := dltest dltest2 dlstatic test1 test2 test3 dlundef dlafk dladdr \
 	testscope nodelete nodelete1 tst-origin tst-origin-runpath tst-origin-needed \
 	tst-origin-exe-rpath tst-origin-exe-runpath \
-	dladdr-pie dltest-pie dlundef-pie
+	dladdr-pie dltest-pie dlundef-pie tst-dlopen-dep tst-dlopen-loaded
 
 # test3.c asks features.h itself.  The suite never reads uClibc's .config, so
 # HAVE_SHARED was always empty: the test was disabled on every target, and this
@@ -30,6 +30,8 @@ LDFLAGS_dltest2  := -ldl
 LDFLAGS_dlundef  := -ldl
 LDFLAGS_dlafk    := -ldl ./libafk.so -Wl,-rpath,.
 LDFLAGS_test1    := -ldl
+LDFLAGS_tst-dlopen-dep := -ldl
+LDFLAGS_tst-dlopen-loaded := -ldl ./libtest2.so ./libdlld-exit.so -Wl,-rpath,.
 LDFLAGS_test2    := -ldl
 LDFLAGS_test3    := -ldl ./libtest1.so ./libtest2.so -Wl,-rpath,.
 LDFLAGS_dladdr   := -ldl
@@ -107,6 +109,13 @@ testscope:libA.so
 libafk.so: libafk-temp.so
 LDFLAGS_libafk.so := ./libafk-temp.so -Wl,-rpath,.
 test1: libtest1.so
+tst-dlopen-dep: libtest1.so libtest2.so
+tst-dlopen-loaded: libtest2.so libdlld-exit.so libdlld-nodel.so libdlld-top.so
+libdlld-top.so: libdlld-nodel.so
+LDFLAGS_libdlld-top.so := ./libdlld-nodel.so -Wl,-rpath,.
+libdlld-nodel.so: libdlld-dep.so
+LDFLAGS_libdlld-nodel.so := ./libdlld-dep.so -Wl,-z,nodelete -Wl,-rpath,.
+LDFLAGS_libdlld-exit.so := -ldl
 test2: libtest1.so libtest2.so
 test3: libtest1.so libtest2.so
 tst-origin: testlib/libtest31.so

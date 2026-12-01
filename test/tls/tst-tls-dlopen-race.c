@@ -63,6 +63,9 @@ static int *(*naddr) (int);
 static int n_ok;
 
 static int go, done, finished, stop;
+/* The one read-modify-write: under a lock, as sparc v8 and arc700 have
+   no atomic add and the test does not link libatomic.  */
+static pthread_mutex_t finished_lock = PTHREAD_MUTEX_INITIALIZER;
 static volatile int cur_round;
 
 struct reader
@@ -169,7 +172,9 @@ reader (void *arg)
 	      ++r->bad_addr;
 	  }
 
-      __atomic_add_fetch (&finished, 1, __ATOMIC_ACQ_REL);
+      pthread_mutex_lock (&finished_lock);
+      __atomic_store_n (&finished, finished + 1, __ATOMIC_RELEASE);
+      pthread_mutex_unlock (&finished_lock);
     }
 }
 

@@ -152,6 +152,8 @@ if "NO_DL" in no:
         "tst-tls9", "tst-tls10", "tst-tls11", "tst-tls12", "tst-tls13",
         "tst-tls14", "tst-tls15", "tst-tls17", "tst-tls18", "tst-tls-at-ctor",
         "tst-tls-ie-many", "tst-tls-ie-full",
+        "tst-tls-dlopen-race", "tst-tls-dlopen-race-byindex",
+        "tst-tls-dtv-cache", "tst-tls-fork-race", "tst-tls-fork-malloc",
         "tst-tls1-pie", "tst-tls2-pie", "tst-tls3-pie", "tst-tls9-static")])
 
 # linuxthreads makes libc functions cancellation points only through the

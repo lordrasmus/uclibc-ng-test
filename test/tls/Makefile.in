@@ -13,7 +13,7 @@ endif
 TESTS := tst-tls1 tst-tls2 tst-tls3 tst-tls4 tst-tls5 tst-tls6 tst-tls7	\
 	tst-tls8 tst-tls9 tst-tls10 tst-tls11 tst-tls12 tst-tls13	\
 	tst-tls14 tst-tls15 tst-tls16 tst-tls17 tst-tls18 tst-tls-at-ctor \
-	tst-tls-ie-many tst-tls-ie-full \
+	tst-tls-ie-many tst-tls-ie-full tst-tls-dlopen-race tst-tls-dlopen-race-byindex tst-tls-dtv-cache tst-tls-fork-race tst-tls-fork-malloc \
 	tst-tls1-static tst-tls2-static tst-tls9-static \
 	tst-tls1-pie tst-tls2-pie tst-tls3-pie
 
@@ -65,6 +65,10 @@ CFLAGS_tst-tlsmod-ie-big.so := -fPIC -DSHARED -shared
 CFLAGS_tst-tlsmod17b.so := -fPIC -DSHARED -shared
 CFLAGS_tst-tlsmod18a.so := -fPIC -DSHARED -shared
 CFLAGS_tst-tlsmod-at-ctor.so := -fPIC -DSHARED -shared
+CFLAGS_tst-tlsmod-race-m.so := -fPIC -DSHARED -shared
+tlsmod-race-suffixes := 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 \
+	20 21 22 23 24 25 26 27 28 29 30 31
+CFLAGS_tst-tlsmod-race-n.so := -fPIC -DSHARED -shared
 
 CFLAGS_tst-tls18 += -std=c99
 
@@ -120,6 +124,14 @@ LDFLAGS_tst-tls17 := -ldl -Wl,-rpath-link=.
 LDFLAGS_tst-tls18 := -ldl -Wl,-rpath-link=.
 LDFLAGS_tst-tls-ie-many := -ldl -lpthread -Wl,-rpath-link=.
 LDFLAGS_tst-tls-ie-full := -ldl -Wl,-rpath-link=.
+LDFLAGS_tst-tls-dlopen-race := -ldl -lpthread -Wl,-rpath-link=.
+LDFLAGS_tst-tls-dlopen-race-byindex := -ldl -lpthread -Wl,-rpath-link=.
+LDFLAGS_tst-tls-dtv-cache := -ldl -lpthread -Wl,-rpath-link=.
+LDFLAGS_tst-tls-fork-race := -ldl -lpthread -Wl,-rpath-link=.
+LDFLAGS_tst-tls-fork-malloc := -ldl -lpthread -Wl,-rpath-link=.
+LDFLAGS_tst-tlsmod-race-m.so := -shared -static-libgcc -L$(top_builddir)lib
+LDFLAGS_tst-tlsmod-race-n.so := -shared -static-libgcc -L$(top_builddir)lib \
+	$(patsubst %,tst-tlsmod-race-m%.so,$(tlsmod-race-suffixes))
 LDFLAGS_tst-tls-at-ctor := tst-tlsmod-at-ctor.so
 
 tst-tlsmod3.so: tst-tlsmod2.so
@@ -171,6 +183,16 @@ tst-tlsmod-ie%.so: tst-tlsmod-ie.c
 	-DN=$* -Wl,-soname,$@ $(LDFLAGS) $(EXTRA_LIBS) \
 	$(LDFLAGS_tst-tlsmod-ie.so)
 tst-tls-at-ctor: tst-tlsmod-at-ctor.so
+tst-tls-dlopen-race: tst-tlsmod-race-n.so
+tst-tls-dlopen-race-byindex: tst-tlsmod-race-n.so
+tst-tls-dtv-cache: $(patsubst %,tst-tlsmod-race-m%.so,$(tlsmod-race-suffixes))
+tst-tls-fork-race: tst-tlsmod-race-m0.so tst-tlsmod-race-m1.so
+tst-tls-fork-malloc: tst-tlsmod-race-m0.so
+tst-tlsmod-race-n.so: $(patsubst %,tst-tlsmod-race-m%.so,$(tlsmod-race-suffixes))
+tst-tlsmod-race-m%.so: tst-tlsmod-race-m.c
+	$(Q)$(CC) $(CFLAGS) $(EXTRA_CFLAGS) $(CFLAGS_tst-tlsmod-race-m.so) $< -o $@ \
+	-DN=$* -Wl,-soname,$@ $(LDFLAGS) $(EXTRA_LIBS) \
+	$(LDFLAGS_tst-tlsmod-race-m.so)
 
 # TIMEOUTFACTOR as in test/nptl: tst-tls13 does 1000 dlopen rounds against a
 # TIMEOUT of 50, which an emulated target loses at random.

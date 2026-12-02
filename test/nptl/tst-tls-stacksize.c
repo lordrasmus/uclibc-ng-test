@@ -5,7 +5,8 @@
    The descriptor and the static TLS block sit at the top of the thread's
    mapping, and the descriptor's address is rounded down to the TLS
    alignment.  Both come out of the mapping, not out of the stack the
-   caller asked for.  */
+   caller asked for -- except without an MMU, where uClibc-ng keeps them
+   inside the request so that a power-of-two size stays one block.  */
 
 #ifndef _GNU_SOURCE
 # define _GNU_SOURCE
@@ -27,6 +28,15 @@ __thread char aligned_tls[16] __attribute__ ((aligned (TLS_ALIGN))) = { 1 };
    the stack the caller asked for.  The losses this test is after are
    up to TLS_ALIGN - 1 bytes or the whole TLS block.  */
 #define FRAMES 1024
+
+/* Without an MMU the TLS block and the descriptor come out of the
+   request: at most the block, rounded to TLS_ALIGN, and a descriptor.
+   __ARCH_USE_MMU__ is uClibc-ng's.  */
+#if defined __UCLIBC__ && !defined __ARCH_USE_MMU__
+# define INSIDE	(2 * TLS_ALIGN)
+#else
+# define INSIDE	0
+#endif
 
 static size_t want;
 static int bad;
@@ -64,7 +74,7 @@ static void *measure (void *arg)
 		  ? (char *) pthread_self () - &here
 		  : &here - (char *) low;
 
-    usable += FRAMES;
+    usable += FRAMES + INSIDE;
 
     if (usable < (long) want)
       {

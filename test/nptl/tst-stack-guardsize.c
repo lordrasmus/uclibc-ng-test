@@ -27,11 +27,15 @@
 #endif
 
 /* Without an MMU nothing protects a guard; uClibc-ng keeps it to one page
-   and pthread_getattr_np reports that.  __ARCH_USE_MMU__ is uClibc-ng's.  */
+   and pthread_getattr_np reports that.  The page comes out of the
+   requested stack there, like static TLS and the descriptor, so that a
+   power-of-two size stays one block.  __ARCH_USE_MMU__ is uClibc-ng's.  */
 #if defined __UCLIBC__ && !defined __ARCH_USE_MMU__
 # define EXPECTED_GUARD(g, ps)	((g) > (ps) ? (ps) : (g))
+# define INSIDE(g, ps)		EXPECTED_GUARD(g, ps)
 #else
 # define EXPECTED_GUARD(g, ps)	(g)
+# define INSIDE(g, ps)		0
 #endif
 
 static void *use_stack(void *arg)
@@ -77,7 +81,8 @@ static int do_test(void)
 #ifdef __ia64__
 	ret = pthread_create(&t, &a, use_stack, (void *) (stack / 2 - SLACK));
 #else
-	ret = pthread_create(&t, &a, use_stack, (void *) (stack - SLACK));
+	ret = pthread_create(&t, &a, use_stack,
+			     (void *) (stack - INSIDE(guard, ps) - SLACK));
 #endif
 	if (ret != 0) {
 		printf("pthread_create (stack %zu, guard %zu): %s\n",
@@ -101,9 +106,9 @@ static int do_test(void)
 				err = 1;
 			}
 			pthread_attr_getstacksize(&r, &got);
-			if (got < stack) {
+			if (got < stack - INSIDE(guard, ps)) {
 				printf("stacksize %zu, want at least %zu\n",
-				       got, stack);
+				       got, stack - INSIDE(guard, ps));
 				err = 1;
 			}
 			pthread_attr_destroy(&r);

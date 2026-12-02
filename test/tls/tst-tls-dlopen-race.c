@@ -28,6 +28,7 @@
 #include <dlfcn.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include "tst-tls-atomic.h"
 #include <sched.h>
 #include <signal.h>
 #include <stdio.h>

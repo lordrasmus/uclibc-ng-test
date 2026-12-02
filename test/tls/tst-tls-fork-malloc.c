@@ -6,6 +6,7 @@
 
 #include <dlfcn.h>
 #include <pthread.h>
+#include "tst-tls-atomic.h"
 #include <signal.h>
 #include <stdint.h>
 #include <stdio.h>

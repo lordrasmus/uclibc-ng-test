@@ -6,6 +6,9 @@
    - libdlld-nodel.so is linked with -z nodelete: dlclose keeps it and
      the module it needs, libdlld-dep.so, also when it came in as a
      dependency of libdlld-top.so.
+   - libdlld-under.so needs libdlld-nodel.so only, but uses a function of
+     libdlld-dep.so, which that one needs: a module sees the modules it
+     needs through others too.
    - libdlld-exit.so is a DT_NEEDED too; its destructor, run at exit,
      dlopens it by its soname, which has to work: the module is
      finalized, but not unloaded.  */
@@ -84,6 +87,20 @@ main (void)
   if (g == NULL || g () != 42)
     {
       puts ("the -z nodelete module does not work after dlclose");
+      return 1;
+    }
+
+  /* A module sees all the modules it needs, also through others.  */
+  h = dlopen ("./libdlld-under.so", RTLD_NOW);
+  g = h ? (int (*) (void)) dlsym (h, "dlld_under") : NULL;
+  if (g == NULL)
+    {
+      printf ("dlopen libdlld-under.so: %s\n", dlerror ());
+      return 1;
+    }
+  if (g () != 41)
+    {
+      puts ("dlld_under does not reach libdlld-dep.so");
       return 1;
     }
 

@@ -110,7 +110,9 @@ libafk.so: libafk-temp.so
 LDFLAGS_libafk.so := ./libafk-temp.so -Wl,-rpath,.
 test1: libtest1.so
 tst-dlopen-dep: libtest1.so libtest2.so
-tst-dlopen-loaded: libtest2.so libdlld-exit.so libdlld-nodel.so libdlld-top.so
+tst-dlopen-loaded: libtest2.so libdlld-exit.so libdlld-nodel.so libdlld-top.so libdlld-under.so
+libdlld-under.so: libdlld-nodel.so
+LDFLAGS_libdlld-under.so := ./libdlld-nodel.so -Wl,-rpath,.
 libdlld-top.so: libdlld-nodel.so
 LDFLAGS_libdlld-top.so := ./libdlld-nodel.so -Wl,-rpath,.
 libdlld-nodel.so: libdlld-dep.so

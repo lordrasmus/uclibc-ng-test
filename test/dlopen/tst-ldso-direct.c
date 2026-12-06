@@ -4,7 +4,6 @@
    header another way.  */
 
 #include <elf.h>
-#include <errno.h>
 #include <link.h>
 #include <signal.h>
 #include <stdio.h>
@@ -60,10 +59,10 @@ main (int argc, char **argv)
       perror ("pipe");
       return 1;
     }
-  pid = fork ();
+  pid = vfork ();
   if (pid < 0)
     {
-      perror ("fork");
+      perror ("vfork");
       return 1;
     }
   if (pid == 0)
@@ -71,7 +70,6 @@ main (int argc, char **argv)
       close (pfd[0]);
       dup2 (pfd[1], STDERR_FILENO);
       execl (interp, interp, argv[0], "--child", (char *) NULL);
-      fprintf (stderr, "exec %s: %s\n", interp, strerror (errno));
       _exit (127);
     }
   close (pfd[1]);

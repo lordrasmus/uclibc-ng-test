@@ -4,7 +4,8 @@
 TESTS := dltest dltest2 dlstatic test1 test2 test3 dlundef dlafk dladdr \
 	testscope nodelete nodelete1 tst-origin tst-origin-runpath tst-origin-needed \
 	tst-origin-exe-rpath tst-origin-exe-runpath \
-	dladdr-pie dltest-pie dlundef-pie tst-dlopen-dep tst-dlopen-loaded
+	dladdr-pie dltest-pie dlundef-pie tst-dlopen-dep tst-dlopen-loaded \
+	tst-ldso-direct
 
 # test3.c asks features.h itself.  The suite never reads uClibc's .config, so
 # HAVE_SHARED was always empty: the test was disabled on every target, and this

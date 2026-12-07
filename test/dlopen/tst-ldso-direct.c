@@ -4,7 +4,10 @@
    header another way.  ld.so also has to drop its own arguments: the
    child checks that argc, argv, the environment and the auxiliary vector
    arrive as if the kernel had started it directly, once without and once
-   with --library-path.  */
+   with --library-path.  The auxiliary vector has to describe the child,
+   not ld.so, and the child has to be treated as the program: its
+   constructors run once, and a copy relocation (stdout in a PIE) takes
+   its value from libc.  tst-ldso-direct-pie does the same as a PIE.  */
 
 #include <elf.h>
 #include <libgen.h>
@@ -21,6 +24,15 @@
 #define CHILD_ARG "two words"
 
 extern char **environ;
+static const char *find_interp (void);
+static int entry_in_program (void);
+static int ctor_runs;
+
+static void __attribute__ ((constructor))
+count_ctor (void)
+{
+  ctor_runs++;
+}
 
 static int
 child (int argc, char **argv)
@@ -30,6 +42,13 @@ child (int argc, char **argv)
   unsigned long pagesz = 0;
   int n = 0;
 
+  if (ctor_runs != 1 || stdout == NULL)
+    {
+      /* Without stdout, report through the exit status.  */
+      if (stdout != NULL)
+	printf ("child: constructor ran %d times\n", ctor_runs);
+      return 1;
+    }
   if (argc != 3 || strcmp (argv[2], CHILD_ARG) != 0 || argv[3] != NULL)
     {
       printf ("child: argc %d, argv[2] '%s'\n", argc,
@@ -47,12 +66,50 @@ child (int argc, char **argv)
     }
   /* The auxiliary vector follows the environment's NULL.  */
   for (av = (ElfW(auxv_t) *) (p + 1); av->a_type != AT_NULL; av++)
-    if (av->a_type == AT_PAGESZ)
-      pagesz = av->a_un.a_val;
+    switch (av->a_type)
+      {
+      case AT_PAGESZ:
+	pagesz = av->a_un.a_val;
+	break;
+      case AT_PHDR:
+      case AT_PHNUM:
+      case AT_ENTRY:
+      case AT_EXECFN:
+	if (av->a_un.a_val != getauxval (av->a_type))
+	  {
+	    printf ("child: auxv type %lu is %#lx on the stack, %#lx from"
+		    " getauxval\n", (unsigned long) av->a_type,
+		    (unsigned long) av->a_un.a_val,
+		    getauxval (av->a_type));
+	    return 1;
+	  }
+	break;
+      }
   if (pagesz == 0 || pagesz != getauxval (AT_PAGESZ))
     {
       printf ("child: AT_PAGESZ %lu on the stack, %lu from getauxval\n",
 	      pagesz, getauxval (AT_PAGESZ));
+      return 1;
+    }
+  /* The vector describes this program, not ld.so: its headers have the
+     PT_INTERP that ld.so lacks, and the entry is this program's.  */
+  if (find_interp () == NULL)
+    {
+      printf ("child: no PT_INTERP at AT_PHDR %#lx, the headers are not"
+	      " this program's\n", getauxval (AT_PHDR));
+      return 1;
+    }
+  if (!entry_in_program ())
+    {
+      printf ("child: AT_ENTRY %#lx is not in this program's code\n",
+	      getauxval (AT_ENTRY));
+      return 1;
+    }
+  if (getauxval (AT_EXECFN) != 0
+      && strcmp ((const char *) getauxval (AT_EXECFN), argv[0]) != 0)
+    {
+      printf ("child: AT_EXECFN '%s', argv[0] '%s'\n",
+	      (const char *) getauxval (AT_EXECFN), argv[0]);
       return 1;
     }
   return CHILD_STATUS;
@@ -76,6 +133,28 @@ find_interp (void)
     if (phdr[i].p_type == PT_INTERP)
       interp = (const char *) (bias + phdr[i].p_vaddr);
   return interp;
+}
+
+/* AT_ENTRY lies in an executable PT_LOAD of the headers at AT_PHDR.  */
+static int
+entry_in_program (void)
+{
+  const ElfW(Phdr) *phdr = (const ElfW(Phdr) *) getauxval (AT_PHDR);
+  unsigned long phnum = getauxval (AT_PHNUM);
+  ElfW(Addr) bias = 0, entry = getauxval (AT_ENTRY), start;
+  unsigned long i;
+
+  for (i = 0; i < phnum; i++)
+    if (phdr[i].p_type == PT_PHDR)
+      bias = (ElfW(Addr)) phdr - phdr[i].p_vaddr;
+  for (i = 0; i < phnum; i++)
+    if (phdr[i].p_type == PT_LOAD && (phdr[i].p_flags & PF_X))
+      {
+	start = bias + phdr[i].p_vaddr;
+	if (entry >= start && entry - start < phdr[i].p_memsz)
+	  return 1;
+      }
+  return 0;
 }
 
 /* 0 passed, 1 failed, 2 ld.so cannot run as a program.  */

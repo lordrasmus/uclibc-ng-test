@@ -5,7 +5,7 @@ TESTS := dltest dltest2 dlstatic test1 test2 test3 dlundef dlafk dladdr \
 	testscope nodelete nodelete1 tst-origin tst-origin-runpath tst-origin-needed \
 	tst-origin-exe-rpath tst-origin-exe-runpath \
 	dladdr-pie dltest-pie dlundef-pie tst-dlopen-dep tst-dlopen-loaded \
-	tst-ldso-direct
+	tst-ldso-direct tst-ldso-direct-pie
 
 # test3.c asks features.h itself.  The suite never reads uClibc's .config, so
 # HAVE_SHARED was always empty: the test was disabled on every target, and this
@@ -21,9 +21,11 @@ CFLAGS_dltest2   := -DLIBNAME="\"./libtest3.so\""
 CFLAGS_dladdr-pie  := -fPIE
 CFLAGS_dltest-pie  := -fPIE -DLIBNAME="\"./libtest.so\""
 CFLAGS_dlundef-pie := -fPIE
+CFLAGS_tst-ldso-direct-pie := -fPIE
 LDFLAGS_dladdr-pie  := -pie -ldl
 LDFLAGS_dltest-pie  := -pie -ldl
 LDFLAGS_dlundef-pie := -pie -ldl
+LDFLAGS_tst-ldso-direct-pie := -pie
 
 LDFLAGS_dlstatic := -ldl
 LDFLAGS_dltest   := -ldl

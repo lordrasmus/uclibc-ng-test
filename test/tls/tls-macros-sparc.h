@@ -25,11 +25,17 @@
       got; })
 #endif
 
+#ifdef __arch64__
+# define TLS_IE_LD "ldx [%1 + %2], %0, %%tie_ldx("
+#else
+# define TLS_IE_LD "ld [%1 + %2], %0, %%tie_ld("
+#endif
+
 #define TLS_IE(x) \
   ({ int *__l;								      \
      __asm__ ("sethi %%tie_hi22(" #x "), %0" : "=r" (__l));			      \
      __asm__ ("add %1, %%tie_lo10(" #x "), %0" : "=r" (__l) : "r" (__l));	      \
-     __asm__ ("ld [%1 + %2], %0, %%tie_ld(" #x ")"				      \
+     __asm__ (TLS_IE_LD #x ")"						      \
 	  : "=r" (__l) : "r" (TLS_LOAD_PIC), "r" (__l));		      \
      __asm__ ("add %%g7, %1, %0, %%tie_add(" #x ")" : "=r" (__l) : "r" (__l));    \
      __l; })

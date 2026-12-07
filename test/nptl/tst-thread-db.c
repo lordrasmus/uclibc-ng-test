@@ -348,18 +348,29 @@ ps_err_e ps_pglobal_lookup (struct ps_prochandle *h, const char *obj,
   return PS_OK;
 }
 
+/* Not pread: sparc64 maps the program above 2^63, which is a negative
+   off_t, and pread refuses those.  lseek on /proc/PID/mem takes them.  */
+static int mem_seek (struct ps_prochandle *h, psaddr_t addr)
+{
+  errno = 0;
+  return lseek (h->mem, (off_t) (uintptr_t) addr, SEEK_SET) == (off_t) -1
+	 && errno != 0 ? -1 : 0;
+}
+
 ps_err_e ps_pdread (struct ps_prochandle *h, psaddr_t addr, void *buf,
 		    size_t size)
 {
-  return pread (h->mem, buf, size, (off_t) (uintptr_t) addr)
-	 == (ssize_t) size ? PS_OK : PS_ERR;
+  if (mem_seek (h, addr) != 0)
+    return PS_ERR;
+  return read (h->mem, buf, size) == (ssize_t) size ? PS_OK : PS_ERR;
 }
 
 ps_err_e ps_pdwrite (struct ps_prochandle *h, psaddr_t addr, const void *buf,
 		     size_t size)
 {
-  return pwrite (h->mem, buf, size, (off_t) (uintptr_t) addr)
-	 == (ssize_t) size ? PS_OK : PS_ERR;
+  if (mem_seek (h, addr) != 0)
+    return PS_ERR;
+  return write (h->mem, buf, size) == (ssize_t) size ? PS_OK : PS_ERR;
 }
 
 ps_err_e ps_lgetregs (struct ps_prochandle *h, lwpid_t lwp,
@@ -368,8 +379,14 @@ ps_err_e ps_lgetregs (struct ps_prochandle *h, lwpid_t lwp,
   struct iovec iov = { regs, sizeof (prgregset_t) };
 
   (void) h;
+#ifndef __sparc__
+  /* sparc: gdb hands libthread_db the PTRACE_GETREGS layout (%g7 at
+     REG_G7), NT_PRSTATUS starts at %g0 instead.  */
   if (ptrace (PTRACE_GETREGSET, lwp, (void *) NT_PRSTATUS, &iov) == 0)
     return PS_OK;
+#else
+  (void) iov;
+#endif
 #ifdef PT_GETREGS
   /* Kernels without regsets (the Andes nds32 3.4 BSP) only have
      PTRACE_GETREGS, as gdb falls back to.  It copies the whole pt_regs,
@@ -377,7 +394,12 @@ ps_err_e ps_lgetregs (struct ps_prochandle *h, lwpid_t lwp,
   {
     static long buf[256];
 
+#ifdef __sparc__
+    /* sparc takes the buffer in ADDR.  */
+    if (ptrace (PTRACE_GETREGS, lwp, buf, NULL) == 0)
+#else
     if (ptrace (PTRACE_GETREGS, lwp, NULL, buf) == 0)
+#endif
       {
 	memcpy (regs, buf, sizeof (prgregset_t));
 	return PS_OK;

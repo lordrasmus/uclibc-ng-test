@@ -379,7 +379,25 @@ ps_err_e ps_lgetregs (struct ps_prochandle *h, lwpid_t lwp,
   struct iovec iov = { regs, sizeof (prgregset_t) };
 
   (void) h;
-#ifndef __sparc__
+#ifdef __alpha__
+  /* alpha has neither regsets nor PTRACE_GETREGS.  gdb peeks r0-r30,
+     then pc (64) and unique (65) into slots 31 and 32.  */
+  {
+    long *r = (long *) regs;
+    int i;
+
+    (void) iov;
+    for (i = 0; i < 33; i++)
+      {
+	errno = 0;
+	r[i] = ptrace (PTRACE_PEEKUSER, lwp,
+		       (void *) (long) (i < 31 ? i : i == 31 ? 64 : 65), NULL);
+	if (errno != 0)
+	  return PS_ERR;
+      }
+    return PS_OK;
+  }
+#elif !defined __sparc__
   /* sparc: gdb hands libthread_db the PTRACE_GETREGS layout (%g7 at
      REG_G7), NT_PRSTATUS starts at %g0 instead.  */
   if (ptrace (PTRACE_GETREGSET, lwp, (void *) NT_PRSTATUS, &iov) == 0)

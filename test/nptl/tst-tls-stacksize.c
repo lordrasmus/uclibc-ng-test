@@ -30,12 +30,30 @@ __thread char aligned_tls[16] __attribute__ ((aligned (TLS_ALIGN))) = { 1 };
 #define FRAMES 1024
 
 /* Without an MMU the TLS block and the descriptor come out of the
-   request: at most the block, rounded to TLS_ALIGN, and a descriptor.
+   request: the block, rounded to TLS_ALIGN, and a descriptor.  The
+   block is aligned_tls plus libc's own TLS (errno), which can push it
+   past one TLS_ALIGN (frv: 0x1008), so take its size from PT_TLS where
+   the kernel passes the program headers (not on FLAT).
    __ARCH_USE_MMU__ is uClibc-ng's.  */
 #if defined __UCLIBC__ && !defined __ARCH_USE_MMU__
-# define INSIDE	(2 * TLS_ALIGN)
+# include <link.h>
+# include <sys/auxv.h>
+
+static long inside = 2 * TLS_ALIGN;
+
+static void find_inside (void)
+{
+  const ElfW(Phdr) *ph = (const ElfW(Phdr) *) getauxval (AT_PHDR);
+  unsigned long i, n = getauxval (AT_PHNUM);
+
+  for (i = 0; ph != NULL && i < n; i++)
+    if (ph[i].p_type == PT_TLS)
+      inside = ((ph[i].p_memsz + TLS_ALIGN - 1) & ~(long) (TLS_ALIGN - 1))
+	       + TLS_ALIGN;
+}
 #else
-# define INSIDE	0
+static const long inside = 0;
+static void find_inside (void) { }
 #endif
 
 static size_t want;
@@ -74,7 +92,7 @@ static void *measure (void *arg)
 		  ? (char *) pthread_self () - &here
 		  : &here - (char *) low;
 
-    usable += FRAMES + INSIDE;
+    usable += FRAMES + inside;
 
     if (usable < (long) want)
       {
@@ -135,6 +153,7 @@ int main (void)
       return 0;
     }
 
+  find_inside ();
   one (65536);
   one (131072);
   one (262144);
